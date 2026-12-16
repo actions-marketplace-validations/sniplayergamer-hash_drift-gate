@@ -1,0 +1,43 @@
+# drift-gate
+
+> Zero-dependency Python 3.10+ streaming schema-drift, null-spike, and masked PII/secret leak CI gate for JSONL, NDJSON, and CSV datasets (plain, `.gz`, or `stdin`).
+
+## Install
+
+```bash
+pip install git+https://github.com/sniplayergamer-hash/drift-gate.git
+```
+
+## Commands
+
+- `drift-gate infer <dataset> [-o contract.json] [--input-format auto|jsonl|csv]`
+- `drift-gate check <dataset> --contract <contract.json> [--format text|json|markdown|github] [--fail-on critical|high|medium|low|info|none]`
+- `drift-gate diff <baseline> <candidate> [--max-null-delta 0.05] [--required-ratio 0.99] [--strict-extra-fields] [--no-pii]`
+
+## Exit Codes
+
+- `0`: Gate passed (no findings at or above `--fail-on`).
+- `1`: Gate failed (at least one finding at or above `--fail-on`).
+- `2`: Invalid CLI arguments, missing/corrupt file, or stream safety limit exceeded.
+
+## Rules
+
+- `DR001`: Missing required field or presence ratio drop (`CRITICAL`/`HIGH`).
+- `DR002`: Breaking type drift including `bool` vs `int` (`CRITICAL`).
+- `DR003`: Null-rate spike above `--max-null-delta` (`HIGH`).
+- `DR004`: Unexpected extra field (`LOW`, or `HIGH` with `--strict-extra-fields`).
+- `DR005`: Enum domain drift with sensitive-value redaction (`MEDIUM`).
+- `DR006`: Linear-time masked PII/secret leak detection: PEM, AWS, GitHub, Stripe, JWT, email, IIN+Luhn payment cards (`CRITICAL`/`HIGH`).
+- `DR007`: Malformed record, oversized line, excessive nesting, or empty dataset (`HIGH`/`CRITICAL`).
+
+## Source Layout
+
+- [drift_gate/models.py](drift_gate/models.py): `Severity`, `Finding`, `FieldProfile`, `SchemaContract`, `CheckReport`.
+- [drift_gate/reader.py](drift_gate/reader.py): Bounded streaming reader for `.jsonl`, `.ndjson`, `.csv`, `.gz`, and `stdin` with gzip-bomb and `RecursionError` protection.
+- [drift_gate/pii.py](drift_gate/pii.py): Linear-time ReDoS-safe secret & PII detector with masked evidence only.
+- [drift_gate/profiler.py](drift_gate/profiler.py): Constant-memory `infer_contract` with bounded enum/field tracking.
+- [drift_gate/checker.py](drift_gate/checker.py): `check_dataset` and `diff_datasets` rule engine (DR001–DR007).
+- [drift_gate/formatters.py](drift_gate/formatters.py): Injection-safe `text`, `json`, `markdown`, and `github` formatters.
+- [drift_gate/cli.py](drift_gate/cli.py): Argument parser and subcommand entry point.
+- [action.yml](action.yml): Composite GitHub Action (`command: check|diff`).
+- [tests/](tests/): Core, E2E/stress/Unicode, and adversarial security regression tests (`python3 -m unittest discover -s tests -v`).

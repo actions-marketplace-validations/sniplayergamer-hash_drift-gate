@@ -1,0 +1,47 @@
+name: "drift-gate"
+description: "Zero-dependency streaming JSONL/NDJSON/CSV schema-drift, data-contract, and PII leak CI gate."
+branding:
+  icon: "activity"
+  color: "purple"
+inputs:
+  command:
+    description: "Subcommand to run: check or diff."
+    required: true
+    default: "check"
+  target:
+    description: "Dataset path (for check) or baseline dataset path (for diff)."
+    required: true
+  secondary:
+    description: "Contract JSON path (for check) or candidate dataset path (for diff)."
+    required: true
+  format:
+    description: "Output format: text, json, markdown, or github."
+    required: false
+    default: "github"
+  fail-on:
+    description: "Severity threshold to fail CI: critical, high, medium, low, info, or none."
+    required: false
+    default: "high"
+runs:
+  using: "composite"
+  steps:
+    - name: Run drift-gate
+      shell: bash
+      env:
+        DRIFT_ACTION_PATH: ${{ github.action_path }}
+        DRIFT_CMD: ${{ inputs.command }}
+        DRIFT_TARGET: ${{ inputs.target }}
+        DRIFT_SECONDARY: ${{ inputs.secondary }}
+        DRIFT_FORMAT: ${{ inputs.format }}
+        DRIFT_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -euo pipefail
+        export PYTHONPATH="${DRIFT_ACTION_PATH}${PYTHONPATH:+:$PYTHONPATH}"
+        if [ "$DRIFT_CMD" = "check" ]; then
+          python3 -m drift_gate check --contract "$DRIFT_SECONDARY" --format "$DRIFT_FORMAT" --fail-on "$DRIFT_FAIL_ON" -- "$DRIFT_TARGET"
+        elif [ "$DRIFT_CMD" = "diff" ]; then
+          python3 -m drift_gate diff --format "$DRIFT_FORMAT" --fail-on "$DRIFT_FAIL_ON" -- "$DRIFT_TARGET" "$DRIFT_SECONDARY"
+        else
+          echo "drift-gate error: unsupported action command (expected 'check' or 'diff')." >&2
+          exit 2
+        fi
